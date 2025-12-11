@@ -1,0 +1,15 @@
+{
+  "watched_directories": [
+    "C:\\Users\\YourUsername\\Documents",
+    "C:\\Users\\YourUsername\\Desktop"
+  ],
+  "file_extensions": [
+    "txt",
+    "md",
+    "pdf",
+    "docx",
+    "doc"
+  ],
+  "index_path": "index_data",
+  "api_port": 8080
+}
