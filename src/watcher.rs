@@ -84,8 +84,11 @@ fn handle_event(event: Event, indexer: &Indexer, config: &Config) -> Result<()> 
         }
         EventKind::Remove(_) => {
             for path in event.paths {
-                debug!("File removed: {:?}", path);
-                indexer.delete_document(&path)?;
+                // Only attempt to delete if it was a file we would have indexed
+                if config.should_index(&path) {
+                    debug!("File removed: {:?}", path);
+                    indexer.delete_document(&path)?;
+                }
             }
         }
         _ => {}

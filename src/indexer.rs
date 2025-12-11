@@ -16,6 +16,12 @@ pub struct Indexer {
     reader: Arc<IndexReader>,
     schema: Schema,
     config: Config,
+    // Schema fields stored for efficiency
+    path_field: Field,
+    filename_field: Field,
+    content_field: Field,
+    size_field: Field,
+    modified_field: Field,
 }
 
 impl Indexer {
@@ -30,6 +36,13 @@ impl Indexer {
         schema_builder.add_date_field("modified", INDEXED | STORED);
         
         let schema = schema_builder.build();
+        
+        // Get field references
+        let path_field = schema.get_field("path").unwrap();
+        let filename_field = schema.get_field("filename").unwrap();
+        let content_field = schema.get_field("content").unwrap();
+        let size_field = schema.get_field("size").unwrap();
+        let modified_field = schema.get_field("modified").unwrap();
 
         // Create or open index
         fs::create_dir_all(&config.index_path)?;
@@ -52,6 +65,11 @@ impl Indexer {
             reader: Arc::new(reader),
             schema,
             config: config.clone(),
+            path_field,
+            filename_field,
+            content_field,
+            size_field,
+            modified_field,
         })
     }
 
@@ -129,27 +147,21 @@ impl Indexer {
             .duration_since(std::time::UNIX_EPOCH)?
             .as_secs() as i64;
 
-        // Get schema fields
-        let path_field = self.schema.get_field("path").unwrap();
-        let filename_field = self.schema.get_field("filename").unwrap();
-        let content_field = self.schema.get_field("content").unwrap();
-        let size_field = self.schema.get_field("size").unwrap();
-        let modified_field = self.schema.get_field("modified").unwrap();
-
-        // Create document
+        // Create document using stored field references
         let doc = doc!(
-            path_field => path_str,
-            filename_field => filename,
-            content_field => content,
-            size_field => metadata.len() as i64,
-            modified_field => tantivy::DateTime::from_timestamp_secs(modified_timestamp),
+            self.path_field => path_str,
+            self.filename_field => filename,
+            self.content_field => content,
+            self.size_field => metadata.len() as i64,
+            self.modified_field => tantivy::DateTime::from_timestamp_secs(modified_timestamp),
         );
 
         // Delete existing document with same path (update)
         self.delete_document(path)?;
 
         // Add new document
-        let writer = self.writer.write().unwrap();
+        let writer = self.writer.write()
+            .expect("Failed to acquire write lock on index writer");
         writer.add_document(doc)?;
         
         Ok(())
@@ -160,10 +172,10 @@ impl Indexer {
         debug!("Removing from index: {:?}", path);
         
         let path_str = path.to_string_lossy().to_string();
-        let path_field = self.schema.get_field("path").unwrap();
         
-        let writer = self.writer.write().unwrap();
-        let term = Term::from_field_text(path_field, &path_str);
+        let writer = self.writer.write()
+            .expect("Failed to acquire write lock on index writer");
+        let term = Term::from_field_text(self.path_field, &path_str);
         writer.delete_term(term);
         
         Ok(())
@@ -172,7 +184,8 @@ impl Indexer {
     /// Commit changes to the index
     pub fn commit(&self) -> Result<()> {
         debug!("Committing index changes...");
-        let mut writer = self.writer.write().unwrap();
+        let mut writer = self.writer.write()
+            .expect("Failed to acquire write lock on index writer");
         writer.commit()?;
         Ok(())
     }
@@ -182,13 +195,9 @@ impl Indexer {
         self.reader.reload()?;
         let searcher = self.reader.searcher();
         
-        let path_field = self.schema.get_field("path").unwrap();
-        let filename_field = self.schema.get_field("filename").unwrap();
-        let content_field = self.schema.get_field("content").unwrap();
-        
         let query_parser = QueryParser::for_index(
             &self.index,
-            vec![filename_field, content_field],
+            vec![self.filename_field, self.content_field],
         );
         
         let query = query_parser.parse_query(query_str)?;
@@ -200,7 +209,7 @@ impl Indexer {
         for (score, doc_address) in top_docs {
             let retrieved_doc: tantivy::TantivyDocument = searcher.doc(doc_address)?;
             
-            if let Some(path_value) = retrieved_doc.get_first(path_field) {
+            if let Some(path_value) = retrieved_doc.get_first(self.path_field) {
                 let path_str = path_value.as_str().unwrap_or("");
                 results.push(SearchResult {
                     path: path_str.to_string(),
@@ -215,9 +224,7 @@ impl Indexer {
 
     /// Generate a simple highlight snippet
     fn generate_highlight(&self, doc: &tantivy::TantivyDocument, query: &str) -> String {
-        let content_field = self.schema.get_field("content").unwrap();
-        
-        if let Some(content_value) = doc.get_first(content_field) {
+        if let Some(content_value) = doc.get_first(self.content_field) {
             let content = content_value.as_str().unwrap_or("");
             // Simple highlighting: find first occurrence
             let query_lower = query.to_lowercase();

@@ -1,3 +1,4 @@
+use crate::config::Config;
 use crate::indexer::{Indexer, SearchResult};
 use axum::{
     extract::{Query, State},
@@ -12,7 +13,7 @@ use std::sync::Arc;
 use tower_http::cors::CorsLayer;
 use tracing::info;
 
-pub async fn start_server(indexer: Indexer) -> anyhow::Result<()> {
+pub async fn start_server(indexer: Indexer, config: Config) -> anyhow::Result<()> {
     let app_state = Arc::new(AppState { indexer });
 
     let app = Router::new()
@@ -22,8 +23,7 @@ pub async fn start_server(indexer: Indexer) -> anyhow::Result<()> {
         .layer(CorsLayer::permissive())
         .with_state(app_state);
 
-    let port = 8080;
-    let addr = SocketAddr::from(([127, 0, 0, 1], port));
+    let addr = SocketAddr::from(([127, 0, 0, 1], config.api_port));
     
     info!("API server listening on http://{}", addr);
     

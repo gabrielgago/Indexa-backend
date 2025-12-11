@@ -36,8 +36,9 @@ async fn main() -> Result<()> {
     let watcher_handle = watcher::start_watcher(config.clone(), indexer.clone())?;
     
     // Start API server
+    let config_clone = config.clone();
     let api_handle = tokio::spawn(async move {
-        if let Err(e) = api::start_server(indexer.clone()).await {
+        if let Err(e) = api::start_server(indexer.clone(), config_clone).await {
             error!("API server error: {}", e);
         }
     });
