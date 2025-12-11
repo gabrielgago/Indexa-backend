@@ -38,11 +38,21 @@ cd Indexa-backend
 # Build release version
 cargo build --release
 
-# The binary will be in target/release/indexa-daemon
+# The binary will be in target/release/indexa-daemon (or indexa-daemon.exe on Windows)
 ```
 
 ### Running
 
+On Windows:
+```powershell
+# Run the daemon
+cargo run --release
+
+# Or run the compiled binary
+.\target\release\indexa-daemon.exe
+```
+
+On Linux/macOS:
 ```bash
 # Run the daemon
 cargo run --release
@@ -50,6 +60,13 @@ cargo run --release
 # Or run the compiled binary
 ./target/release/indexa-daemon
 ```
+
+### Windows Systray
+
+On Windows, the daemon will appear in the system tray with the following options:
+- **Indexa Daemon**: Label showing the service is running
+- **Open Config**: Opens the configuration file in Notepad
+- **Quit**: Stops the daemon
 
 ## Configuration
 
